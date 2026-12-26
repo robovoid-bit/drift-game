@@ -3759,7 +3759,10 @@ for(let i=15;i<N;i+=45){const p=path[i],n=nrm[i],x=p.x+n.x*(W+2.5),z=p.z+n.z*(W+
 new THREE.GLTFLoader().load(MODELS['finish.glb'],g=>{const o=g.scene;let b=new THREE.Box3().setFromObject(o),s=b.getSize(new THREE.Vector3());
 if(s.z>s.x){o.rotation.y+=Math.PI/2;b.setFromObject(o);s=b.getSize(new THREE.Vector3())}
 const c=b.getCenter(new THREE.Vector3()),k=(W*2+3)/s.x,fit=new THREE.Group(),inner=new THREE.Group();inner.position.set(-c.x,-b.min.y,-c.z);inner.add(o);fit.add(inner);fit.scale.setScalar(k);
-for(const i of[6,N-10]){const m=fit.clone(),p=path[i],n=nrm[i];m.position.copy(p);m.rotation.y=Math.atan2(-n.z,n.x);S.add(m)}});
+for(const i of[6,N-10]){const m=fit.clone(),p=path[i],n=nrm[i];m.position.copy(p);m.rotation.y=Math.atan2(-n.z,n.x)+Math.PI;S.add(m);
+if(i===6){m.traverse(q=>{if(q.isMesh&&q.material.name.startsWith('Finish'))q.visible=false});
+const t=canvasTex(512,128,g=>{g.fillStyle='#fff';g.font='italic 900 112px Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('START',256,68,490)});
+const l=new THREE.Mesh(new THREE.PlaneGeometry(3.2,.8),new THREE.MeshBasicMaterial({map:t,alphaTest:.5}));l.position.set(0,3.44-b.min.y,.47-c.z);const hold=new THREE.Group();hold.position.copy(p);hold.rotation.y=m.rotation.y;hold.scale.setScalar(k);hold.add(l);S.add(hold)}}});
 const sky=new THREE.Mesh(new THREE.SphereGeometry(1,24,12),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 d;void main(){vec3 n=normalize(d);vec3 c=mix(vec3(.91,.66,.5),vec3(.22,.36,.62),smoothstep(0.,.45,n.y));c+=vec3(1.,.75,.4)*pow(max(dot(n,normalize(vec3(.5,.18,.85))),0.),90.);gl_FragColor=vec4(c,1.);}'}));
 sky.onBeforeRender=(r,s,c)=>{sky.position.copy(c.position);sky.scale.setScalar(c.far*.9);sky.updateMatrixWorld()};sky.frustumCulled=false;sky.renderOrder=-1;S.add(sky);
 seed=[...SEED].reduce((s,c)=>(s*33+c.charCodeAt(0))>>>0,5381);
@@ -3998,5 +4001,31 @@ cam.setViewOffset(innerWidth,innerHeight,wide?-innerWidth*.22:0,wide?0:innerHeig
 const pad=[...(navigator.getGamepads?navigator.getGamepads():[])].find(Boolean);if(pad&&(pad.buttons[0].pressed||pad.buttons[9].pressed))play()}
 keep();labels();
 pick(save.car);reset();openHome();
-let last=performance.now();(function loop(now){const dt=Math.min(.033,Math.max(0,(now-last)/1000));last=now;step(dt);netStep(dt);R.render(S,cam);requestAnimationFrame(loop)})(last);
+// per object motion blur: each mesh writes how far it moved on screen, then the frame is smeared along that
+const MB=(()=>{const V=THREE.Vector2,size=new V(),VP=new THREE.Matrix4(),prevVP=new THREE.Matrix4();let col,vel,w=0,hh=0;
+const vmat=()=>new THREE.ShaderMaterial({side:THREE.DoubleSide,uniforms:{pm:{value:new THREE.Matrix4()},vp:{value:prevVP}},
+vertexShader:`uniform mat4 pm,vp;varying vec4 a,b;void main(){vec4 q=vec4(position,1.);
+#ifdef USE_INSTANCING
+q=instanceMatrix*q;
+#endif
+a=projectionMatrix*viewMatrix*modelMatrix*q;b=vp*pm*q;gl_Position=a;}`,
+fragmentShader:`varying vec4 a,b;void main(){vec2 v=(a.xy/a.w-b.xy/max(b.w,.1))*.25;float l=length(v);if(l>.03)v*=.03/l;gl_FragColor=vec4(v*8.+128./255.,0.,1.);}`});
+const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{c:{value:null},v:{value:null}},
+vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
+fragmentShader:'uniform sampler2D c,v;varying vec2 u;void main(){vec2 d=(texture2D(v,u).rg-128./255.)/8.;vec4 s=vec4(0.);for(int i=0;i<10;i++)s+=texture2D(c,u+d*(float(i)/9.-.5));gl_FragColor=s/10.;}'}));
+const qs=new THREE.Scene(),qc=new THREE.OrthographicCamera(-1,1,1,-1,0,1);quad.frustumCulled=false;qs.add(quad);
+const clear=new THREE.Color(),grey=new THREE.Color(128/255,128/255,0);
+return()=>{R.getDrawingBufferSize(size);if(size.x!==w||size.y!==hh){w=size.x;hh=size.y;if(col){col.dispose();vel.dispose()}
+const T=R.capabilities.isWebGL2&&Q.aa?THREE.WebGLMultisampleRenderTarget:THREE.WebGLRenderTarget;col=new T(w,hh);vel=new THREE.WebGLRenderTarget(w,hh)}
+R.setRenderTarget(col);R.render(S,cam);
+const back=[];S.traverseVisible(o=>{const m=o.material;if(o.isSprite||(o.isMesh&&(m.isShaderMaterial||(m.transparent&&m.isMeshBasicMaterial))))back.push([o,null]);
+else if(o.isMesh){const u=o.userData.mb||(o.userData.mb={m:vmat(),p:null});u.m.uniforms.pm.value.copy(u.p||o.matrixWorld);u.m.uniformsNeedUpdate=true;back.push([o,m,o.onBeforeRender]);o.material=u.m}});
+for(const [o,m] of back)if(!m)o.visible=false;
+R.getClearColor(clear);R.setClearColor(grey,1);R.setRenderTarget(vel);R.render(S,cam);R.setClearColor(clear,1);
+for(const [o,m] of back){if(!m){o.visible=true;continue}o.material=m;const u=o.userData.mb;(u.p||(u.p=new THREE.Matrix4())).copy(o.matrixWorld)}
+prevVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+quad.material.uniforms.c.value=col.texture;quad.material.uniforms.v.value=vel.texture;R.setRenderTarget(null);R.render(qs,qc)}})();
+if(SET.blur===undefined)SET.blur=Q.h>=720;
+{const b=el('button',{},$('sauto').parentNode),txt=()=>b.textContent='Motion blur: '+(SET.blur?'On':'Off');b.onclick=()=>{SET.blur=!SET.blur;keep();txt()};txt()}
+let last=performance.now();(function loop(now){const dt=Math.min(.033,Math.max(0,(now-last)/1000));last=now;step(dt);netStep(dt);if(SET.blur&&!inMenu)MB();else R.render(S,cam);requestAnimationFrame(loop)})(last);
 </script></body></html>
