@@ -1,4 +1,3 @@
-<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Drift Prototype</title>
@@ -21,13 +20,17 @@ body.touch #dash{right:auto;left:50%;transform:translateX(-50%);bottom:12px;text
 #menu{position:fixed;z-index:2;top:50px;left:50%;transform:translateX(-50%);width:min(340px,90vw);max-height:75%;overflow:auto;background:#12161cf2;border-radius:14px;padding:12px}
 #menu button{height:36px;margin:2px}#menu button.on{background:#ff5e1a}#combo{margin-top:20px}
 input{font:inherit;width:140px;height:30px}button{font:inherit;color:#fff;background:#fff2;border:1px solid #fff5;border-radius:10px;min-width:48px;height:56px}
-</style></head><body>
-<div id="top" class="p"></div><div id="combo" class="p"></div>
+</style></head><body><canvas width="811" height="599" style="display: block; width: 811px; height: 599px;"></canvas>
+<div id="top" class="p">Road of 2026-12-26 · Aggressive
+Score 0 · Best 0 · 0.0 s
+Zone 1 ☆☆☆
+Zone 2 ☆☆☆
+Zone 3 ☆☆☆</div><div id="combo" class="p"></div>
 <div id="help" class="p">W/S gas, brake · A/D steer<br>Space handbrake · C clutch kick<br>Q/E shift · M auto/manual<br>1 2 3 cars · R restart · V mute<br>T calm / aggressive<br>Gamepad works too</div>
-<div id="dash" class="p"><div id="gear">1</div><div id="spd"></div><div id="bar"><div id="rpm"></div></div></div>
+<div id="dash" class="p"><div id="gear">1</div><div id="spd">0 km/h · 900 rpm · AUTO</div><div id="bar"><div id="rpm" style="width: 11.6883%; background: rgb(74, 222, 128);"></div></div></div>
 <div id="touch"><div class="l"><button class="s" data-k="q">Gear −</button><button class="s" data-k="e">Gear +</button><button data-k="a" aria-label="Steer left">◀</button><button data-k="d" aria-label="Steer right">▶</button></div>
 <div class="r"><button class="s" data-k="r">Restart</button><button class="s" data-k="c">Clutch</button><button data-k=" ">Slide</button><span></span><button data-k="s">Brake</button><button data-k="w">Gas</button></div></div>
-<button id="menubtn">☰ Menu</button><div id="menu" hidden><p id="nstat">Offline. You are in your own room.</p><div id="rooms"></div><p><input id="code" maxlength="20" placeholder="Private room code"> <button id="join">Join</button> <button id="leave">Go offline</button></p><p>Graphics</p><div id="gfx"></div><p id="ginfo"></p></div>
+<button id="menubtn">☰ Offline</button><div id="menu" hidden=""><p id="nstat">Lobbies need the game to be running on Cloudflare.</p><div id="rooms"><button>Lobby-1</button><button>Lobby-2</button><button>Lobby-3</button><button>Lobby-4</button></div><p><input id="code" maxlength="20" placeholder="Private room code"> <button id="join">Join</button> <button id="leave">Go offline</button></p><p>Graphics</p><div id="gfx"><button data-g="auto" class="on">Auto</button><button data-g="low" class="">Low</button><button data-g="medium" class="">Medium</button><button data-g="high" class="">High</button><button data-g="ultra" class="">Ultra</button></div><p id="ginfo">Up to 1080p (auto chose high)</p></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -180,7 +183,7 @@ $('rpm').style.width=rpm/77+'%';$('rpm').style.background=rpm>6800?'#ef4444':'#4
 $('top').textContent='Road of '+day+' · '+(calm?'Calm':'Aggressive')+'\nScore '+score+' · Best '+best.s+' · '+time.toFixed(1)+' s\n'+zs.map((v,i)=>'Zone '+(i+1)+' '+'★'.repeat(stars(i))+'☆'.repeat(3-stars(i))).join('\n');
 $('combo').textContent=done?'FINISH  '+score+' · R to retry':(combo?Math.round(combo)+'  x'+mult:'')+(msgT>0?'  '+msg:'')}
 const peers=new Map;let ws=null,timer;
-const badge=t=>$('nstat').textContent=t||(ws&&ws.room?'Online · '+ws.room+' · '+(peers.size+1)+' here':'Offline. You are in your own room.');
+const badge=t=>{$('menubtn').textContent=ws&&ws.room?'☰ '+ws.room.replace('private-','')+' · '+(peers.size+1):'☰ Offline';$('nstat').textContent=t||(ws&&ws.room?'Online · '+ws.room+' · '+(peers.size+1)+' here':'Offline. You are in your own room.')};
 const drop=id=>{const p=peers.get(id);if(p){S.remove(p.m);peers.delete(id)}};
 function leave(){if(ws){ws.onclose=null;ws.close();ws=null}clearInterval(timer);[...peers.keys()].forEach(drop);badge()}
 function join(room){leave();badge('Connecting…');const s=ws=new WebSocket((location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/api/room/'+encodeURIComponent(room));
@@ -196,6 +199,11 @@ $('join').onclick=()=>{const c=$('code').value.trim().replace(/[^\w-]/g,'');if(c
 const gfxShow=()=>{[...$('gfx').children].forEach(b=>b.className=b.dataset.g===GFX?'on':'');$('ginfo').textContent='Up to '+Q.h+'p'+(GFX==='auto'?' (auto chose '+AUTO+')':'')};
 for(const g of ['auto','low','medium','high','ultra']){const b=document.createElement('button');b.dataset.g=g;b.textContent=g[0].toUpperCase()+g.slice(1);b.onclick=()=>{GFX=g;Q=PRESETS[g]||PRESETS[AUTO];try{localStorage.setItem('driftGfx',g)}catch(e){}size();gfxShow()};$('gfx').appendChild(b)}
 gfxShow();
+// drop straight into the busiest lobby that has space; offline only if none can be reached
+async function autoJoin(){badge('Finding a lobby…');let c;try{c=await(await fetch('/api/lobbies')).json()}catch(e){return badge('Lobbies need the game to be running on Cloudflare.')}
+if(ws)return;const open=NAMES.filter(n=>(c[n]|0)<8).sort((a,b)=>(c[b]|0)-(c[a]|0));if(open.length)join(open[0]);else badge('All lobbies are full. You are offline.')}
+autoJoin();
 pick(save.car);reset();
 let last=performance.now();(function loop(now){const dt=Math.min(.033,Math.max(0,(now-last)/1000));last=now;step(dt);netStep(dt);R.render(S,cam);requestAnimationFrame(loop)})(last);
-</script></body></html>
+</script>
+</body></html>
