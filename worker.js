@@ -51,7 +51,9 @@ export default {
       const days = [0, 1].map((k) => new Date(Date.now() - k * 864e5).toISOString().slice(0, 10));
       const d = new URL(req.url).searchParams.get("d") || days[0];
       if (!days.includes(d)) return new Response("Old track", { status: 400 });
-      return env.BOARD.get(env.BOARD.idFromName("daily-" + d)).fetch(req);
+      const t = new URL(req.url).searchParams.get("t") || "daily";
+      if (!["daily", "hairpin", "sweeper", "plunge"].includes(t)) return new Response("No such track", { status: 400 });
+      return env.BOARD.get(env.BOARD.idFromName(t === "daily" ? "daily-" + d : "track-" + t)).fetch(req);
     }
     if (path === "/api/lobbies") {
       const n = await Promise.all(LOBBIES.map((l) => room(l).count()));
