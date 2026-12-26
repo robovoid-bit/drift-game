@@ -4027,5 +4027,35 @@ prevVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
 quad.material.uniforms.c.value=col.texture;quad.material.uniforms.v.value=vel.texture;R.setRenderTarget(null);R.render(qs,qc)}})();
 if(SET.blur===undefined)SET.blur=Q.h>=720;
 {const b=el('button',{},$('sauto').parentNode),txt=()=>b.textContent='Motion blur: '+(SET.blur?'On':'Off');b.onclick=()=>{SET.blur=!SET.blur;keep();txt()};txt()}
-let last=performance.now();(function loop(now){const dt=Math.min(.033,Math.max(0,(now-last)/1000));last=now;step(dt);netStep(dt);if(SET.blur&&!inMenu)MB();else R.render(S,cam);requestAnimationFrame(loop)})(last);
+// ---- weather: rain, drops on the screen, mirror paint ----
+const WX=(()=>{if(SET.rain===undefined)SET.rain=true;
+const crt=new THREE.WebGLCubeRenderTarget(Q.h>=1080?256:128),cube=new THREE.CubeCamera(.6,300,crt);
+shine=()=>{car.traverse(o=>{if(!o.isMesh||!o.material.userData.car)return;const m=o.material;let wheel=false;for(let p=o;p;p=p.parent)if(wheels.includes(p))wheel=true;
+m.envMap=crt.texture;m.combine=THREE.MixOperation;m.reflectivity=wheel?.2:.6;m.shininess=160;m.specular.set(0x999999);m.needsUpdate=true;o.castShadow=true})};shine();
+const N=Q.h>=720?2200:900,pos=new Float32Array(N*6),d=Array.from({length:N},()=>[Math.random()*50,Math.random()*25,Math.random()*50]);
+const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+const rs=new THREE.Scene(),lines=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0xbfd4ee,transparent:true,opacity:.45,depthTest:false}));lines.frustumCulled=false;rs.add(lines);
+const cv=document.createElement('canvas'),g=cv.getContext('2d');cv.style.cssText='position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none';R.domElement.after(cv);
+let drops=[],n=0,was,snd,gain,prev=cam.position.clone();
+const fog=S.fog.color.clone(),bg=S.background,sunI=sun.intensity,grey=new THREE.Color(0x6f7c8a);
+function mood(on){S.fog.color.copy(on?grey:fog);S.background=on?grey:bg;sun.intensity=on?sunI*.55:sunI;cv.hidden=!on}
+function sound(){if(!A)return;if(!snd){const b=A.createBuffer(1,A.sampleRate*2,A.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;
+snd=A.createBufferSource();snd.buffer=b;snd.loop=true;const f=A.createBiquadFilter();f.type='lowpass';f.frequency.value=2500;gain=A.createGain();snd.connect(f).connect(gain).connect(A.destination);snd.start()}
+gain.gain.value=SET.rain?SET.vol*.12:0}
+const wrap=(v,s)=>((v%s)+s)%s;
+return{
+pre(){if(n++%3)return;car.visible=false;cube.position.copy(car.position);cube.position.y+=1;cube.update(R,S);car.visible=true},
+post(dt){if(was!==SET.rain)mood(was=SET.rain);sound();if(!SET.rain)return;
+const c=cam.position,speed=Math.min(60,c.distanceTo(prev)/Math.max(dt,.001));prev.copy(c);
+for(let i=0;i<N;i++){const q=d[i];q[1]-=28*dt;const x=c.x-25+wrap(q[0]-c.x,50),y=c.y-10+wrap(q[1],25),z=c.z-25+wrap(q[2]-c.z,50);pos.set([x,y,z,x+.08,y+.8,z],i*6)}
+geo.attributes.position.needsUpdate=true;R.autoClear=false;R.render(rs,cam);R.autoClear=true;
+if(cv.width!==innerWidth||cv.height!==innerHeight){cv.width=innerWidth;cv.height=innerHeight}
+g.clearRect(0,0,cv.width,cv.height);
+if(drops.length<160&&Math.random()<dt*(18+speed))drops.push({x:Math.random()*cv.width,y:Math.random()*cv.height,r:2+Math.random()**3*11,t:0,v:0});
+drops=drops.filter(p=>{p.t+=dt;if(p.r>7){p.v+=dt*(20+speed*2);p.y+=p.v*dt}const a=Math.min(1,(4-p.t)/1.5);if(a<=0||p.y>cv.height)return false;
+g.globalAlpha=a;if(p.v>5){g.fillStyle='rgba(200,220,255,.12)';g.fillRect(p.x-p.r*.3,p.y-p.v*.4,p.r*.6,p.v*.4)}
+const s=g.createRadialGradient(p.x,p.y+p.r*.3,0,p.x,p.y,p.r);s.addColorStop(0,'rgba(230,240,255,.08)');s.addColorStop(.75,'rgba(180,200,230,.2)');s.addColorStop(1,'rgba(20,30,45,.4)');
+g.fillStyle=s;g.beginPath();g.ellipse(p.x,p.y,p.r*.85,p.r,0,0,7);g.fill();g.fillStyle='rgba(255,255,255,.7)';g.beginPath();g.arc(p.x-p.r*.3,p.y-p.r*.35,p.r*.18,0,7);g.fill();return true})}}})();
+{const b=el('button',{},$('sauto').parentNode),txt=()=>b.textContent='Rain: '+(SET.rain?'On':'Off');b.onclick=()=>{SET.rain=!SET.rain;keep();txt()};txt()}
+let last=performance.now();(function loop(now){const dt=Math.min(.033,Math.max(0,(now-last)/1000));last=now;step(dt);netStep(dt);WX.pre();if(SET.blur&&!inMenu)MB();else R.render(S,cam);WX.post(dt);requestAnimationFrame(loop)})(last);
 </script></body></html>
